@@ -155,11 +155,14 @@ nav .pill{background:var(--yes);color:#12140a;border-radius:999px;padding:1px 8p
     <section class="view" id="setup">
       <h1>Swipe je<br><em>Top 2000</em><br>bij elkaar.</h1>
       <p>Loop door je liked songs. Rechts is erin, links is eruit. Je keuze gaat als playlist terug naar Spotify.</p>
+      <p style="color:var(--ink);font-weight:600;margin-bottom:8px">Eenmalig: maak je eigen Spotify-sleutel (5 min, Premium nodig)</p>
       <ol class="steps">
-        <li><b>Open je Spotify-app</b> op <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> (of maak er een, met Web API aangevinkt).</li>
-        <li><b>Voeg deze Redirect URI toe</b> en sla op.
+        <li><b>Ga naar <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a></b>, log in met je Spotify-account en tik op <b>Create app</b>.</li>
+        <li><b>Naam en beschrijving</b> mag je zelf verzinnen, bijvoorbeeld “Top 2000”.</li>
+        <li><b>Plak dit adres bij Redirect URIs</b> en tik op Add.
           <div class="copy"><code id="redir"></code><button id="copyRedir">Kopieer</button></div></li>
-        <li><b>Plak hier je Client ID.</b></li>
+        <li><b>Vink Web API en Web Playback SDK aan</b>, ga akkoord met de voorwaarden en tik op <b>Save</b>.</li>
+        <li><b>Kopieer de Client ID</b> van je nieuwe app en plak hem hieronder.</li>
       </ol>
       <input class="field" id="cid" placeholder="Client ID" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="btn pri" id="connect">Koppel Spotify</button>
