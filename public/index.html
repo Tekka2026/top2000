@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e0d0c">
-<title>Mijn Top 2000 – swipen</title>
+<title>SwipeMusic</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
@@ -114,6 +114,23 @@ h3{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
 .row button{width:36px;height:36px;border-radius:50%;color:var(--mute);flex:none;font-size:20px}
 .row button.add{color:var(--yes)}
 
+#rows .row{transition:transform .15s;cursor:pointer}
+#rows .row img,#rows .row .ph{width:52px;height:52px}
+#rows .row.drag{transition:none;position:relative;z-index:2;background:var(--panel);border-radius:12px;box-shadow:0 12px 30px -10px #000;border-color:transparent}
+#rows .row.on b{color:var(--yes)}
+.row .grip{width:30px;height:48px;margin-left:-8px;color:var(--mute);touch-action:none;cursor:grab;font-size:20px}
+.row .num{flex:none;width:22px;text-align:right;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .btn+.btn{margin-top:0}
+#np{display:flex;gap:12px;align-items:center;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
+#np img,#np .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:#222}
+#np>div{flex:1;min-width:0}
+#np b,#np span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np b{font-weight:600} #np span{color:var(--mute);font-size:14px}
+#np button{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}
+#np #npPlay{background:var(--yes);color:#12140a}
+#np .pa,#np.playing .pl{display:none} #np.playing .pa{display:block}
+
 /* bronnen */
 #src{overflow:auto;padding:4px 20px 24px}
 #src h2{font-size:30px;letter-spacing:-.03em;margin:8px 0 14px}
@@ -145,7 +162,7 @@ nav .pill{background:var(--yes);color:#12140a;border-radius:999px;padding:1px 8p
 <body>
 <div class="app">
   <header>
-    <div class="logo">Top 2000<i>.</i>swipe</div>
+    <div class="logo">Swipe<i>Music</i></div>
     <button class="icon-btn" id="menuBtn" aria-label="Menu" hidden>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
     </button>
@@ -198,7 +215,10 @@ nav .pill{background:var(--yes);color:#12140a;border-radius:999px;padding:1px 8p
       <div class="big"><span id="n">0</span><small>nummers in je lijst</small></div>
       <div class="save">
         <input class="field" id="plName" maxlength="100">
-        <button class="btn pri" id="saveBtn">Zet in Spotify</button>
+        <div class="two">
+          <button class="btn sec" id="playAll">▶ Speel af</button>
+          <button class="btn pri" id="saveBtn">Zet in Spotify</button>
+        </div>
         <div class="note" id="saveNote"></div>
       </div>
       <h3>Nummer toevoegen</h3>
@@ -208,6 +228,17 @@ nav .pill{background:var(--yes);color:#12140a;border-radius:999px;padding:1px 8p
       <div id="rows"></div>
     </section>
   </main>
+
+  <div id="np" hidden>
+    <span id="npArt"></span>
+    <div><b id="npT"></b><span id="npA"></span></div>
+    <button id="npPrev" aria-label="Vorige"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 6v12a1 1 0 0 1-1.5.86L9 13v-2l9.5-5.86A1 1 0 0 1 20 6z"/></svg></button>
+    <button id="npPlay" aria-label="Afspelen of pauzeren">
+      <svg class="pl" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>
+      <svg class="pa" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1"/><rect x="13.5" y="5" width="4.5" height="14" rx="1"/></svg>
+    </button>
+    <button id="npNext" aria-label="Volgende"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 6v12a1 1 0 0 0 1.5.86L15 13v-2L5.5 5.14A1 1 0 0 0 4 6z"/></svg></button>
+  </div>
 
   <nav id="tabs" hidden>
     <button data-v="deck" class="on">Swipen</button>
@@ -511,13 +542,14 @@ const canStream = () => !!S.tok && /\bstreaming\b/.test(S.tok.scope || '');
 function loadSdk() {
   if (player || sdkDead || S.demo || !canStream() || document.getElementById('sdk')) return;
   window.onSpotifyWebPlaybackSDKReady = () => {
-    player = new Spotify.Player({ name: 'Top 2000 swipe', volume: 0.9,
+    player = new Spotify.Player({ name: 'SwipeMusic', volume: 0.9,
       getOAuthToken: cb => {
         const fresh = S.tok && Date.now() > S.tok.exp && S.tok.r ? tokenReq({ grant_type: 'refresh_token', refresh_token: S.tok.r }) : Promise.resolve();
         fresh.then(() => S.tok && cb(S.tok.a), () => S.tok && cb(S.tok.a));
       } });
     player.addListener('ready', e => { deviceId = e.device_id; });
     player.addListener('not_ready', () => { deviceId = null; });
+    player.addListener('player_state_changed', st => onPlayerState(st));
     ['initialization_error', 'authentication_error', 'account_error'].forEach(ev =>
       player.addListener(ev, () => { sdkDead = true; deviceId = null; }));
     player.connect();
@@ -583,15 +615,127 @@ function renderList() {
   $('saveBtn').textContent = S.pl ? 'Playlist bijwerken' : 'Zet in Spotify';
   $('saveBtn').disabled = !S.yes.length;
   if (S.pl && !$('saveNote').dataset.keep) $('saveNote').innerHTML = 'Gekoppeld aan <a href="https://open.spotify.com/playlist/' + esc(S.pl.id) + '" target="_blank" rel="noopener">je playlist ↗</a>';
+  $('playAll').disabled = !S.yes.length;
   $('rows').innerHTML = S.yes.length
-    ? S.yes.slice().reverse().map(id => byId.get(id)).filter(Boolean).map(t => rowHtml(t, '<button data-rm="' + esc(t.id) + '" aria-label="Verwijder">×</button>')).join('')
+    ? S.yes.map(id => byId.get(id)).filter(Boolean).map((t, i) =>
+        '<div class="row' + (t.id === np ? ' on' : '') + '" data-id="' + esc(t.id) + '"><button class="grip" aria-label="Versleep">≡</button>' +
+        (t.img ? '<img src="' + esc(t.img) + '" alt="" loading="lazy" draggable="false">' : '<div class="ph" style="background:hsl(' + hue(t.n) + ' 45% 35%)"></div>') +
+        '<div><b>' + esc(t.n) + '</b><span>' + esc(t.a) + (t.y ? ' · ' + esc(t.y) : '') + '</span></div>' +
+        '<span class="num">' + (i + 1) + '</span><button data-rm="' + esc(t.id) + '" aria-label="Verwijder">×</button></div>').join('')
     : '<div class="note" style="padding:8px 0">Nog leeg. Swipe naar rechts om nummers toe te voegen.</div>';
 }
 $('rows').addEventListener('click', e => {
-  const b = e.target.closest('[data-rm]'); if (!b) return;
-  const id = b.dataset.rm; yesSet.delete(id); S.yes = S.yes.filter(x => x !== id); S.no[id] = 1;
-  persist(); renderList();
+  if (e.target.closest('.grip')) return;
+  const b = e.target.closest('[data-rm]');
+  if (b) {
+    const id = b.dataset.rm; yesSet.delete(id); S.yes = S.yes.filter(x => x !== id); S.no[id] = 1;
+    if (id === np) stopList();
+    persist(); renderList(); return;
+  }
+  const row = e.target.closest('.row'); if (row) playFromList(row.dataset.id);
 });
+
+/* verslepen om de volgorde te wijzigen */
+$('rows').addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.grip'); if (!grip) return;
+  e.preventDefault();
+  const box = $('list'), row = grip.closest('.row'), rows = [...$('rows').children];
+  const from = rows.indexOf(row), h = row.offsetHeight, y0 = e.clientY, s0 = box.scrollTop;
+  let to = from, y = y0, raf;
+  row.classList.add('drag'); try { grip.setPointerCapture(e.pointerId); } catch {}
+  const place = () => {
+    const dy = y - y0 + box.scrollTop - s0;
+    to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / h)));
+    row.style.transform = 'translateY(' + dy + 'px)';
+    rows.forEach((r, i) => { if (r !== row) r.style.transform = i > from && i <= to ? 'translateY(' + -h + 'px)' : i < from && i >= to ? 'translateY(' + h + 'px)' : ''; });
+  };
+  const tick = () => {   // scrol mee aan de randen
+    const r = box.getBoundingClientRect();
+    if (y < r.top + 70) box.scrollTop -= 10; else if (y > r.bottom - 70) box.scrollTop += 10;
+    place(); raf = requestAnimationFrame(tick);
+  };
+  const move = ev => { y = ev.clientY; };
+  const up = () => {
+    cancelAnimationFrame(raf);
+    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+    if (to !== from) { const [id] = S.yes.splice(from, 1); S.yes.splice(to, 0, id); persist(); }
+    renderList();
+  };
+  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  raf = requestAnimationFrame(tick);
+});
+
+/* ---------- je lijst afspelen (hele nummers via Spotify) ---------- */
+let np = null, npPaused = false, npPoll;
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+function setNp(id, paused) {
+  np = id; npPaused = !!paused;
+  const t = id && byId.get(id), bar = $('np');
+  bar.hidden = !(t && S.view === 'list');
+  bar.classList.toggle('playing', !npPaused);
+  if (t) {
+    $('npArt').innerHTML = t.img ? '<img src="' + esc(t.img) + '" alt="">' : '<div class="ph"></div>';
+    $('npT').textContent = t.n; $('npA').textContent = t.a;
+  }
+  document.querySelectorAll('#rows .row').forEach(r => r.classList.toggle('on', r.dataset.id === id));
+}
+function stopList() {
+  if (!np) return;
+  clearInterval(npPoll);
+  if (player && deviceId) player.pause().catch(() => {}); else api('/me/player/pause', { method: 'PUT' }).catch(() => {});
+  setNp(null);
+}
+async function playFromList(id) {
+  if (S.demo || !S.tok) { toast('Afspelen werkt zodra Spotify gekoppeld is.'); return; }
+  if (!canStream()) { relogin('Voor afspelen koppel je één keer opnieuw…'); return; }
+  const i = Math.max(0, S.yes.indexOf(id));
+  const uris = S.yes.slice(i, i + 100).map(x => byId.get(x)).filter(t => t && t.uri).map(t => t.uri);
+  if (!uris.length) return;
+  setNp(S.yes[i], false);
+  const body = { uris };
+  try {
+    for (let k = 0; k < 16 && player && !deviceId && !sdkDead; k++) await wait(250);
+    await api('/me/player/play' + (deviceId ? '?device_id=' + deviceId : ''), { method: 'PUT', body });
+  } catch (e) {
+    let err = e;
+    if (deviceId) { try { await api('/me/player/play', { method: 'PUT', body }); err = null; } catch (e2) { err = e2; } }
+    if (err) {
+      setNp(null);
+      toast(/^404/.test(err.message) ? 'Geen speler gevonden. Open Spotify op dit toestel, speel even iets af en tik opnieuw.' : 'Afspelen lukt niet: ' + err.message);
+      return;
+    }
+  }
+  // speelt het via de Spotify-app, dan vragen we af en toe op welk nummer bezig is
+  clearInterval(npPoll);
+  npPoll = setInterval(() => {
+    if (!np || (player && deviceId)) return;
+    api('/me/player/currently-playing').then(st => { if (st && st.item && np && byId.has(st.item.id) && yesSet.has(st.item.id)) setNp(st.item.id, !st.is_playing); }, () => {});
+  }, 5000);
+}
+function onPlayerState(st) {
+  if (!st || !np || S.view !== 'list') return;
+  const cur = st.track_window && st.track_window.current_track;
+  const id = cur && ((cur.linked_from && cur.linked_from.id) || cur.id);
+  setNp(id && yesSet.has(id) ? id : np, st.paused);
+}
+function npStep(d) {
+  if (!np) return;
+  const sdk = player && deviceId;
+  if (sdk) (d > 0 ? player.nextTrack() : player.previousTrack()).catch(() => {});
+  else {
+    api('/me/player/' + (d > 0 ? 'next' : 'previous'), { method: 'POST' }).catch(() => {});
+    const nx = S.yes[S.yes.indexOf(np) + d]; if (nx) setNp(nx, false);
+  }
+}
+$('npNext').onclick = () => npStep(1);
+$('npPrev').onclick = () => npStep(-1);
+$('npPlay').onclick = () => {
+  if (!np) return;
+  if (player && deviceId) player.togglePlay().catch(() => {});
+  else api('/me/player/' + (npPaused ? 'play' : 'pause'), { method: 'PUT' }).catch(() => {});
+  setNp(np, !npPaused);
+};
+$('playAll').onclick = () => { if (S.yes.length) playFromList(S.yes[0]); };
 
 let found = [];
 async function search() {
@@ -632,7 +776,7 @@ async function save() {
     }
     if (!S.pl) {
       note.textContent = 'Playlist aanmaken…';
-      const p = await api('/me/playlists', { method: 'POST', body: { name, public: false, description: 'Bij elkaar geswipet voor de Top 2000.' } });
+      const p = await api('/me/playlists', { method: 'POST', body: { name, public: false, description: 'Bij elkaar geswipet met SwipeMusic.' } });
       S.pl = { id: p.id, name }; store.set('pl', S.pl);
     }
     for (let i = first; i < uris.length; i += 100) {
@@ -650,6 +794,7 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === v));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v !== 'deck' && S.sound) setSound(false);
+  if (v !== 'list' && np) stopList();
   if (v === 'deck' && !S.busy) wantSound();
   if (v === 'list') renderList();
   if (v === 'deck') renderDeck();
@@ -658,6 +803,7 @@ function enter() { $('tabs').hidden = false; $('menuBtn').hidden = false; show('
 function wipe() {
   ['tok', 'tracks', 'yes', 'no', 'pl', 'demo', 'ver', 'src'].forEach(k => store.del(k));
   if (S.sound) setSound(false);
+  if (np) stopList();
   S.tok = null; S.tracks = []; S.yes = []; S.no = {}; S.pl = null; S.demo = false; S.hist = []; S.src = { liked: true, pls: [] }; myPls = null;
   byId.clear(); yesSet.clear();
   $('tabs').hidden = true; $('menuBtn').hidden = true; $('saveNote').textContent = ''; delete $('saveNote').dataset.keep;

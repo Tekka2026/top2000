@@ -1,4 +1,4 @@
-# Top 2000 swipe
+# SwipeMusic
 
 Swipe door je Spotify liked songs: rechts is erin, links is eruit. Je keuze gaat als playlist terug naar Spotify.
 

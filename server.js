@@ -1,4 +1,4 @@
-// Statische server voor de Top 2000 swipe-app. Geen dependencies.
+// Statische server voor SwipeMusic. Geen dependencies.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -19,4 +19,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
-}).listen(PORT, () => console.log('Top 2000 swipe draait op poort ' + PORT));
+}).listen(PORT, () => console.log('SwipeMusic draait op poort ' + PORT));
