@@ -344,6 +344,7 @@ async function loadSources() {
   got.forEach(addTrack); keep.forEach(addTrack);
   persistTracks();
   S.busy = false;
+  wantSound();
   renderDeck();
   toast(skipped.length ? 'Overgeslagen: ' + skipped.join(', ') : got.size + ' nummers in de stapel');
 }
@@ -529,7 +530,19 @@ function toggleSound() {
   if (!canStream()) { relogin('Voor geluid koppel je één keer opnieuw…'); return; }
   if (player && player.activateElement) player.activateElement();   // nodig op iOS, moet in de tik zelf
   setSound(!S.sound);
+  store.set('snd', S.sound);
 }
+// autoplay: geluid staat standaard aan, tenzij je het zelf uitzet
+function wantSound() { if (!S.demo && canStream() && store.get('snd', true)) S.sound = true; }
+// browsers (vooral iOS) laten pas geluid toe na een eerste aanraking: die gebruiken we om de speler vrij te geven
+let unlocked = false;
+function unlock() {
+  if (unlocked || !player) return;
+  unlocked = true;
+  try { player.activateElement(); } catch {}
+  if (S.sound && S.view === 'deck') player.getCurrentState().then(st => { if ((!st || st.paused) && S.sound) queuePlay(); }, () => {});
+}
+['touchend', 'pointerup', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, true));
 $('stack').addEventListener('click', e => { if (e.target.closest('.snd')) toggleSound(); });
 
 /* ---------- lijst ---------- */
@@ -610,6 +623,7 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === v));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v !== 'deck' && S.sound) setSound(false);
+  if (v === 'deck' && !S.busy) wantSound();
   if (v === 'list') renderList();
   if (v === 'deck') renderDeck();
 }
