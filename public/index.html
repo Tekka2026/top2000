@@ -73,6 +73,11 @@ main{flex:1;min-height:0;position:relative}
 .snd .pa,.snd.on .pl{display:none} .snd.on .pa{display:block}
 .snd.on{background:var(--yes);color:#12140a}
 .card.next .snd{display:none}
+.intro .cover{background:var(--yes);color:#12140a;display:grid;place-items:center}
+.intro .how{font-size:clamp(34px,11vw,50px);font-weight:800;letter-spacing:-.04em;line-height:1.1}
+.intro .how b{display:inline-block;width:1.3em}
+.intro .stamp{background:#12140a;color:var(--yes)}
+.intro .go{margin-top:14px;padding:13px 20px}
 .stamp{position:absolute;top:16px;padding:6px 12px;border-radius:10px;font-weight:800;font-size:22px;letter-spacing:.02em;opacity:0}
 .stamp.y{left:16px;background:var(--yes);color:#12140a;transform:rotate(-8deg)}
 .stamp.n{right:16px;background:var(--no);color:#200a05;transform:rotate(8deg)}
@@ -405,7 +410,17 @@ function cardEl(t, next) {
     (t.uri ? '<a class="listen" href="https://open.spotify.com/track/' + esc(t.id) + '" target="_blank" rel="noopener">Luister in Spotify ↗</a>' : '') + '</div>';
   return el;
 }
-let top = null, topTrack = null;
+let top = null, topTrack = null, introDone = false;
+// Introkaart: legt het swipen uit, en de eerste aanraking geeft het geluid vrij zodat nummer 1 meteen speelt.
+function introEl(n) {
+  const el = document.createElement('div');
+  el.className = 'card intro';
+  el.innerHTML = '<div class="cover"><div class="how"><div><b>→</b>erin</div><div><b>←</b>eruit</div></div>' +
+    '<div class="stamp y">START</div><div class="stamp n">START</div></div>' +
+    '<div class="meta"><div class="title">Swipe om te beginnen</div><div class="sub"><span>' + n + ' nummers' +
+    (S.sound ? ' · geluid start vanzelf' : '') + '</span></div><button class="btn pri go">Start</button></div>';
+  return el;
+}
 function renderDeck() {
   if (S.busy) return;
   const q = queue(), stack = $('stack'), done = S.tracks.length - q.length;
@@ -425,6 +440,14 @@ function renderDeck() {
     return;
   }
   $('actions').style.visibility = $('no').style.visibility = $('yes').style.visibility = 'visible';
+  if (!introDone) {
+    $('count').textContent = '';
+    $('actions').style.visibility = $('no').style.visibility = $('yes').style.visibility = 'hidden';
+    stack.appendChild(cardEl(q[0], true));
+    topTrack = null; top = introEl(q.length); stack.appendChild(top);
+    bindDrag(top);
+    return;
+  }
   $('count').innerHTML = '<b>' + (done + 1) + '</b> / ' + S.tracks.length;
   if (q[1]) stack.appendChild(cardEl(q[1], true));
   topTrack = q[0]; top = cardEl(q[0]); stack.appendChild(top);
@@ -462,6 +485,7 @@ function decide(d) {
   el.classList.add('anim');
   el.querySelector(d ? '.stamp.y' : '.stamp.n').style.opacity = 1;
   el.style.transform = 'translate(' + (d ? 1 : -1) * (window.innerWidth + 100) + 'px,40px) rotate(' + (d ? 24 : -24) + 'deg)';
+  if (!t) { introDone = true; setTimeout(() => { flying = false; renderDeck(); }, 190); return; }   // introkaart
   if (d) { S.yes.push(t.id); yesSet.add(t.id); } else S.no[t.id] = 1;
   S.hist.push(t.id); if (S.hist.length > 200) S.hist.shift();
   persist();
@@ -543,7 +567,7 @@ function unlock() {
   if (S.sound && S.view === 'deck') player.getCurrentState().then(st => { if ((!st || st.paused) && S.sound) queuePlay(); }, () => {});
 }
 ['touchend', 'pointerup', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, true));
-$('stack').addEventListener('click', e => { if (e.target.closest('.snd')) toggleSound(); });
+$('stack').addEventListener('click', e => { if (e.target.closest('.snd')) toggleSound(); else if (e.target.closest('.go')) decide(1); });
 
 /* ---------- lijst ---------- */
 function updateCounts() { $('pill').textContent = S.yes.length; $('n').textContent = S.yes.length; }
