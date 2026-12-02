@@ -153,7 +153,9 @@ async function mergeServerMeta() {   // de server zoekt de Top 2000-fragmenten a
 setInterval(mergeServerMeta, 180000);
 
 async function loadSources() {
-  if (S.busy) return; S.busy = true;
+  if (S.busy) return;
+  if (S.src.round) { show('deck'); toast('Je swipet nu door je eigen lijst. Kies lijsten in het menu voor een andere stapel.'); return; }
+  S.busy = true;
   show('deck');
   $('actions').style.visibility = 'hidden';
   $('count').textContent = '';
@@ -163,7 +165,7 @@ async function loadSources() {
     if (S.src.liked) srcs.push({ name: 'Liked songs', url: '/me/tracks?limit=50', must: true });
     (S.src.pls || []).forEach(p => srcs.push({ name: p.name, url: '/playlists/' + p.id + '/items?limit=50' }));
   }
-  const useTop = !S.tok || S.src.top || !srcs.length;
+  const useTop = !!S.src.top;
   const got = new Map(), keys = new Set(), skipped = [];
   try {
     for (const src of srcs) {
@@ -211,10 +213,10 @@ async function loadSources() {
 let myPls = null;
 const pick = (id, name, n, on) => '<label class="pick"><input type="checkbox" value="' + esc(id) + '"' + (on ? ' checked' : '') + '><span>' + esc(name) + '</span>' + (n != null ? '<small>' + esc(n) + '</small>' : '') + '</label>';
 async function openSrc() {
-  if (!S.tok) { toast('Koppel Spotify om ook je eigen lijsten te gebruiken.'); return; }
-  if (!hasScope('playlist-read-private')) { relogin('Voor je playlists koppel je één keer opnieuw…'); return; }
+  if (S.tok && !hasScope('playlist-read-private')) { relogin('Voor je playlists koppel je één keer opnieuw…'); return; }
   show('src');
-  if (!myPls) {
+  $('srcHint').hidden = !!S.tok;
+  if (S.tok && !myPls) {
     $('srcRows').innerHTML = '<div class="note" style="padding:14px 0">Lijsten ophalen…</div>';
     try {
       const me = await api('/me'), all = [];
@@ -225,9 +227,10 @@ async function openSrc() {
     } catch (e) { $('srcRows').innerHTML = '<div class="note" style="padding:14px 0">' + esc(e.message) + '</div>'; return; }
   }
   const sel = new Set((S.src.pls || []).map(p => p.id));
-  $('srcRows').innerHTML = pick('top', TOP_NAME, 2000, S.src.top) + pick('liked', 'Liked songs', null, S.src.liked) +
-    myPls.map(p => pick(p.id, p.name, p.n, sel.has(p.id))).join('');
+  $('srcRows').innerHTML = pick('top', TOP_NAME, 2000, S.src.top) +
+    (S.tok ? pick('liked', 'Liked songs', null, S.src.liked) + myPls.map(p => pick(p.id, p.name, p.n, sel.has(p.id))).join('') : '');
 }
+const noSource = () => !S.src.round && !S.src.top && !(S.tok && (S.src.liked || (S.src.pls || []).length));
 
 /* ---------- stapel ---------- */
 const queue = () => S.tracks.filter(t => !yesSet.has(t.id) && !S.no[t.id]);
@@ -275,10 +278,13 @@ function renderDeck() {
     $('actions').style.visibility = S.hist.length ? 'visible' : 'hidden';
     $('no').style.visibility = $('yes').style.visibility = 'hidden';
     $('count').textContent = '';
-    stack.innerHTML = '<div class="empty"><h2>Alles gehad.</h2><div>' + S.yes.length + ' nummers in je lijst.</div>' +
-      '<button class="btn pri" id="toList">Bekijk je lijst</button>' + (S.tok ? '<button class="btn sec" id="toSrc">Andere lijsten kiezen</button>' : '') + '</div>';
+    stack.innerHTML = noSource()
+      ? '<div class="empty"><h2>Geen stapel gekozen</h2><div>Zoek zelf nummers in ‘Mijn lijst’, of kies een lijst om doorheen te swipen.</div>' +
+        '<button class="btn pri" id="toList">Nummers zoeken</button><button class="btn sec" id="toSrc">Lijsten kiezen</button></div>'
+      : '<div class="empty"><h2>Alles gehad.</h2><div>' + S.yes.length + ' nummers in je lijst.</div>' +
+        '<button class="btn pri" id="toList">Bekijk je lijst</button><button class="btn sec" id="toSrc">Andere lijsten kiezen</button></div>';
     $('toList').onclick = () => show('list');
-    if ($('toSrc')) $('toSrc').onclick = openSrc;
+    $('toSrc').onclick = openSrc;
     return;
   }
   q.slice(0, 3).forEach(t => { if (needsPv(t)) ensureMeta(t); });
@@ -431,11 +437,19 @@ function renderList() {
   $('rows').innerHTML = S.yes.length
     ? S.yes.map(id => byId.get(id)).filter(Boolean).map((t, i) =>
         '<div class="row' + (t.id === np ? ' on' : '') + '" data-id="' + esc(t.id) + '"><button class="grip" aria-label="Versleep">≡</button>' +
-        thumb(t) + rowText(t) + '<span class="num">' + (i + 1) + '</span><button data-rm="' + esc(t.id) + '" aria-label="Verwijder">×</button></div>').join('')
+        thumb(t) + '<div><b>' + esc(t.n) + '</b><span>' + (i + 1) + ' · ' + esc(t.a) + (t.y ? ' · ' + esc(t.y) : '') + '</span></div>' +
+        '<span class="mv"><button data-mv="-1"' + (i ? '' : ' disabled') + ' aria-label="Omhoog">▲</button><button data-mv="1"' + (i < S.yes.length - 1 ? '' : ' disabled') + ' aria-label="Omlaag">▼</button></span>' +
+        '<button data-rm="' + esc(t.id) + '" aria-label="Verwijder">×</button></div>').join('')
     : '<div class="note" style="padding:8px 0">Nog leeg. Swipe naar rechts om nummers toe te voegen.</div>';
 }
 $('rows').addEventListener('click', e => {
   if (e.target.closest('.grip')) return;
+  const mv = e.target.closest('[data-mv]');
+  if (mv) {
+    const i = S.yes.indexOf(mv.closest('.row').dataset.id), j = i + Number(mv.dataset.mv);
+    if (i > -1 && j >= 0 && j < S.yes.length) { [S.yes[i], S.yes[j]] = [S.yes[j], S.yes[i]]; persist(); renderList(); }
+    return;
+  }
   const b = e.target.closest('[data-rm]');
   if (b) {
     const id = b.dataset.rm; yesSet.delete(id); S.yes = S.yes.filter(x => x !== id); S.no[id] = 1;
@@ -611,7 +625,7 @@ async function save() {
     if (!S.pl) {
       note.textContent = 'Playlist aanmaken…';
       const p = await api('/me/playlists', { method: 'POST', body: { name, public: false, description: 'Bij elkaar geswipet met SwipeMusic.' } });
-      S.pl = { id: p.id, name }; store.set('pl', S.pl);
+      S.pl = { id: p.id, name }; store.set('pl', S.pl); myPls = null;
     }
     for (let i = first; i < uris.length; i += 100) {
       note.textContent = 'Nummers toevoegen… ' + Math.min(i + 100, uris.length) + ' / ' + uris.length;
@@ -661,16 +675,38 @@ $('yes').onclick = () => decide(1); $('no').onclick = () => decide(0); $('undo')
 $('saveBtn').onclick = save; $('copyBtn').onclick = copyList; $('toSetup').onclick = toSetup;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); $('q').blur(); } });
 $('q').addEventListener('search', search);
-const closeSheet = () => $('sheet').classList.remove('on');
+const CLEAR_TXT = 'Mijn lijst leegmaken en opnieuw beginnen';
+let clearArmed = false;
+const closeSheet = () => { $('sheet').classList.remove('on'); clearArmed = false; $('mClear').textContent = CLEAR_TXT; };
+$('mRound').onclick = () => {   // nieuwe ronde: je huidige lijst wordt de stapel en je lijst begint leeg
+  closeSheet();
+  if (!S.yes.length) { toast('Je lijst is nog leeg.'); return; }
+  if (np) stopList();
+  const round = S.yes.map(id => byId.get(id)).filter(Boolean);
+  S.tracks = []; byId.clear(); round.forEach(addTrack); persistTracks();
+  S.yes = []; yesSet.clear(); S.no = {}; S.hist = []; persist();
+  S.src = { round: true, top: false, liked: false, pls: [] }; store.set('src', S.src);
+  introDone = true;
+  show('deck'); toast('Nieuwe ronde: ' + round.length + ' nummers om opnieuw te swipen');
+};
+$('mClear').onclick = () => {
+  if (!clearArmed) { clearArmed = true; $('mClear').textContent = 'Zeker weten? Tik nog een keer'; return; }
+  closeSheet();
+  if (np) stopList();
+  S.yes = []; yesSet.clear(); S.no = {}; S.hist = []; persist();
+  S.pl = null; store.del('pl');   // een volgende keer opslaan maakt een nieuwe playlist; de oude in Spotify blijft staan
+  $('saveNote').textContent = ''; delete $('saveNote').dataset.keep;
+  $('plName').value = 'Mijn Top 2000 – ' + YEAR;
+  show('deck'); toast('Je lijst is leeg. Alle nummers staan weer in de stapel.');
+};
 $('menuBtn').onclick = () => $('sheet').classList.add('on');
 $('sheet').onclick = e => { if (e.target === $('sheet') || e.target.id === 'mClose') closeSheet(); };
 $('mLink').onclick = () => { closeSheet(); toSetup(); };
 $('mSrc').onclick = () => { closeSheet(); openSrc(); };
 $('srcGo').onclick = () => {
-  if (!myPls) return;
+  if (S.tok && !myPls) return;
   const ids = [...document.querySelectorAll('#srcRows input:checked')].map(i => i.value);
-  if (!ids.length) { toast('Kies minstens één lijst'); return; }
-  S.src = { top: ids.includes('top'), liked: ids.includes('liked'), pls: myPls.filter(p => ids.includes(p.id)).map(p => ({ id: p.id, name: p.name })) };
+  S.src = { top: ids.includes('top'), liked: ids.includes('liked'), pls: (myPls || []).filter(p => ids.includes(p.id)).map(p => ({ id: p.id, name: p.name })) };
   store.set('src', S.src); loadSources();
 };
 $('mReload').onclick = () => { closeSheet(); loadSources(); };
@@ -700,7 +736,7 @@ document.addEventListener('keydown', e => {
       enter(); loadSources(); return;
     } catch (e) { show('setup'); $('spBox').open = true; $('setupMsg').textContent = e.message; return; }
   }
-  if (S.tok || S.guest) { enter(); if (!S.tracks.length) loadSources(); return; }
+  if (S.tok || S.guest) { enter(); if (!S.tracks.length && !noSource()) loadSources(); return; }
   show('setup');
 })();
 })();

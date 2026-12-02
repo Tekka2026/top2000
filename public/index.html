@@ -124,6 +124,9 @@ h3{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
 #rows .row.drag{transition:none;position:relative;z-index:2;background:var(--panel);border-radius:12px;box-shadow:0 12px 30px -10px #000;border-color:transparent}
 #rows .row.on b{color:var(--yes)}
 .row .grip{width:30px;height:48px;margin-left:-8px;color:var(--mute);touch-action:none;cursor:grab;font-size:20px}
+.row .mv{display:grid;flex:none}
+.row .mv button{width:34px;height:24px;font-size:11px;border-radius:6px}
+.row .mv button:disabled{opacity:.25}
 .row .num{flex:none;width:22px;text-align:right;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .two .btn+.btn{margin-top:0}
@@ -220,6 +223,7 @@ nav .pill{background:var(--yes);color:#12140a;border-radius:999px;padding:1px 8p
       <h2>Waaruit wil je kiezen?</h2>
       <div id="srcRows"></div>
       <div class="note" style="padding-top:12px;border-top:1px solid var(--line)">Spotify geeft alleen lijsten door die van jou zijn of die je mee beheert.</div>
+      <div class="note" id="srcHint" style="padding-top:10px">Koppel Spotify (via het menu) om ook je eigen liked songs en playlists te kiezen.</div>
       <button class="btn pri" id="srcGo">Nummers ophalen</button>
     </section>
 
@@ -267,6 +271,8 @@ nav .pill{background:var(--yes);color:#12140a;border-radius:999px;padding:1px 8p
   <button id="mSrc">Lijsten kiezen</button>
   <button id="mReload">Nummers opnieuw ophalen</button>
   <button id="mResetNo">‘Niet’-keuzes opnieuw beoordelen</button>
+  <button id="mRound">Nieuwe ronde: swipe mijn lijst opnieuw</button>
+  <button id="mClear">Mijn lijst leegmaken en opnieuw beginnen</button>
   <button id="mLogout" class="danger">Ontkoppelen en alles wissen</button>
   <button id="mClose">Sluiten</button>
 </div></div>
