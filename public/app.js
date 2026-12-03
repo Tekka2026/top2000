@@ -431,7 +431,7 @@ function renderList() {
   updateCounts();
   const linked = !!S.tok;
   $('spSave').hidden = !linked; $('toSetup').hidden = linked;
-  $('saveBtn').textContent = S.pl ? 'Playlist bijwerken' : 'Zet in Spotify';
+  saveLabel();
   $('saveBtn').disabled = $('playAll').disabled = $('copyBtn').disabled = !S.yes.length;
   if (S.pl && linked && !$('saveNote').dataset.keep) $('saveNote').innerHTML = 'Gekoppeld aan <a href="https://open.spotify.com/playlist/' + esc(S.pl.id) + '" target="_blank" rel="noopener">je playlist ↗</a>';
   $('rows').innerHTML = S.yes.length
@@ -590,6 +590,19 @@ $('results').addEventListener('click', e => {
 });
 
 /* ---------- bewaren ---------- */
+// Bijwerken mag alleen als het dezelfde playlist blijft: zelfde naam, en niet de playlist waar je nu doorheen swipet.
+const plNameNow = () => $('plName').value.trim() || 'Mijn Top 2000 – ' + YEAR;
+const sameTarget = () => !!S.pl && plNameNow() === S.pl.name && !(S.src.pls || []).some(p => p.id === S.pl.id);
+const saveLabel = () => { $('saveBtn').textContent = sameTarget() ? 'Playlist “' + S.pl.name + '” bijwerken' : 'Zet in Spotify als nieuwe playlist'; };
+async function newPlaylist(name, description, uris, say) {
+  const p = await api('/me/playlists', { method: 'POST', body: { name, public: false, description } });
+  for (let i = 0; i < uris.length; i += 100) {
+    say('Nummers toevoegen… ' + Math.min(i + 100, uris.length) + ' / ' + uris.length);
+    await api('/playlists/' + p.id + '/items', { method: 'POST', body: { uris: uris.slice(i, i + 100) } });
+  }
+  myPls = null;
+  return p.id;
+}
 const listTracks = () => S.yes.map(id => byId.get(id)).filter(Boolean);
 function copyList() {
   const txt = listTracks().map((t, i) => (i + 1) + '. ' + firstArtist(t.a) + ' – ' + t.n).join('\n');
@@ -602,7 +615,7 @@ function copyList() {
 async function save() {
   const note = $('saveNote'), btn = $('saveBtn');
   if (!S.tok) return;
-  const name = $('plName').value.trim() || 'Mijn Top 2000 – ' + YEAR;
+  const name = plNameNow();
   btn.disabled = true; note.dataset.keep = 1;
   try {
     // nummers uit de Top 2000-lijst hebben nog geen Spotify-adres: zoek ze eerst op
@@ -617,6 +630,7 @@ async function save() {
     if (todo.length) persistTracks();
     const uris = listTracks().filter(t => t.uri).map(t => t.uri);
     let first = 0;
+    if (S.pl && !sameTarget()) { S.pl = null; store.del('pl'); }   // andere naam, of die playlist is je stapel: maak een nieuwe
     if (S.pl) {
       note.textContent = 'Playlist bijwerken…';
       try { await api('/playlists/' + S.pl.id + '/items', { method: 'PUT', body: { uris: uris.slice(0, 100) } }); first = 100; }
@@ -634,7 +648,7 @@ async function save() {
     note.innerHTML = uris.length + ' nummers staan in Spotify.' + (miss ? ' ' + miss + ' niet gevonden.' : '') +
       ' <a href="https://open.spotify.com/playlist/' + esc(S.pl.id) + '" target="_blank" rel="noopener">Open playlist ↗</a>';
   } catch (e) { note.textContent = e.message; }
-  btn.disabled = false; btn.textContent = S.pl ? 'Playlist bijwerken' : 'Zet in Spotify';
+  btn.disabled = false; saveLabel();
 }
 
 /* ---------- navigatie ---------- */
@@ -672,7 +686,7 @@ $('start').onclick = () => {
 $('connect').onclick = () => login().catch(e => $('setupMsg').textContent = e.message);
 $('copyRedir').onclick = () => navigator.clipboard.writeText(REDIRECT).then(() => toast('Gekopieerd'), () => toast('Kopiëren lukt hier niet, selecteer de tekst'));
 $('yes').onclick = () => decide(1); $('no').onclick = () => decide(0); $('undo').onclick = undo;
-$('saveBtn').onclick = save; $('copyBtn').onclick = copyList; $('toSetup').onclick = toSetup;
+$('saveBtn').onclick = save; $('plName').addEventListener('input', saveLabel); $('copyBtn').onclick = copyList; $('toSetup').onclick = toSetup;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); $('q').blur(); } });
 $('q').addEventListener('search', search);
 const CLEAR_TXT = 'Mijn lijst leegmaken en opnieuw beginnen';
@@ -686,8 +700,22 @@ $('mRound').onclick = () => {   // nieuwe ronde: je huidige lijst wordt de stape
   S.tracks = []; byId.clear(); round.forEach(addTrack); persistTracks();
   S.yes = []; yesSet.clear(); S.no = {}; S.hist = []; persist();
   S.src = { round: true, top: false, liked: false, pls: [] }; store.set('src', S.src);
+  S.pl = null; store.del('pl'); $('saveNote').textContent = ''; delete $('saveNote').dataset.keep;
   introDone = true;
   show('deck'); toast('Nieuwe ronde: ' + round.length + ' nummers om opnieuw te swipen');
+};
+$('mRescue').onclick = async () => {   // alles wat in de app staat (stapel + lijst) naar een nieuwe playlist; raakt niets anders aan
+  closeSheet();
+  if (!S.tok) { toast('Koppel eerst Spotify.'); return; }
+  const uris = S.tracks.filter(t => t.uri).map(t => t.uri);
+  if (!uris.length) { toast('Er staan geen Spotify-nummers in de stapel.'); return; }
+  show('list');
+  const note = $('saveNote'); note.dataset.keep = 1;
+  try {
+    note.textContent = 'Stapel opslaan…';
+    const d = new Date(), id = await newPlaylist('SwipeMusic stapel ' + d.getDate() + '-' + (d.getMonth() + 1), 'Alle nummers uit de stapel van SwipeMusic.', uris, m => { note.textContent = m; });
+    note.innerHTML = uris.length + ' nummers uit de stapel staan in een nieuwe playlist. <a href="https://open.spotify.com/playlist/' + esc(id) + '" target="_blank" rel="noopener">Open playlist ↗</a>';
+  } catch (e) { note.textContent = e.message; }
 };
 $('mClear').onclick = () => {
   if (!clearArmed) { clearArmed = true; $('mClear').textContent = 'Zeker weten? Tik nog een keer'; return; }
